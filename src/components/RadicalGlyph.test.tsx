@@ -15,6 +15,8 @@ function visibleText(html: string): string {
   return html
     .replace(/<(\w+) class="sr-only">[^<]*<\/\1>/g, '')
     .replace(/<textarea[\s\S]*?<\/textarea>/g, '')
+    // 학생 입력칸에 겹쳐 그리는 근호(RootTextField): 글꼴 √는 투명하고 그 자리에 근호 그림
+    .replace(/<span [^>]*data-root-surd[^>]*>√/g, '<span>')
     .replace(/<[^>]+>/g, ' ');
 }
 
@@ -42,3 +44,24 @@ for (const [lesson, View] of [
   }
 }
 
+
+test('입력칸 근호 나누기(splitRoots): 괄호는 짝까지, 아니면 이어지는 숫자·문자까지', async () => {
+  const { splitRoots } = await import('./RootTextField');
+  assert.deepEqual(splitRoots('√(x+1)+√x'), [
+    { k: 'root', radicand: [{ k: 'text', text: '(x+1)' }] },
+    { k: 'text', text: '+' },
+    { k: 'root', radicand: [{ k: 'text', text: 'x' }] },
+  ]);
+  // 닫히지 않은 괄호(입력 중)는 끝까지
+  assert.deepEqual(splitRoots('2√(x+'), [
+    { k: 'text', text: '2' },
+    { k: 'root', radicand: [{ k: 'text', text: '(x+' }] },
+  ]);
+  // 겹친 근호
+  assert.deepEqual(splitRoots('√(√x+1)'), [
+    { k: 'root', radicand: [{ k: 'text', text: '(' }, { k: 'root', radicand: [{ k: 'text', text: 'x' }] }, { k: 'text', text: '+1)' }] },
+  ]);
+  // 글자 수는 그대로 (커서 위치가 바뀌지 않음)
+  const flat = (s: ReturnType<typeof splitRoots>): string => s.map((x) => (x.k === 'text' ? x.text : '√' + flat(x.radicand))).join('');
+  for (const t of ['√(x+1)+√(x-1)', '(√(x+2)-√x)/2', 'y=√ax 와 √', '√√2']) assert.equal(flat(splitRoots(t)), t);
+});

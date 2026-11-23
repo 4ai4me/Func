@@ -56,6 +56,7 @@ import { IrrView, IrrExpr, Root } from './IrrMath';
 import { IrrationalGraph, IrrGraphReveal, IrrLegend, IRR_COLORS, type IrrPanel, type IrrCurve } from './IrrationalGraph';
 import { ScratchPadButton, ScratchPadWindow, PadStroke } from './ScratchPad';
 import { HelpSourcePicker } from './HelpSourcePicker';
+import { RootTextField } from './RootTextField';
 import { CharCountBadge, getCharCountBorderClass } from './CharCountBadge';
 import { CheckCircle2, AlertTriangle, Lightbulb, ArrowRight, ArrowLeft, RotateCcw, BookOpen, Eye, EyeOff, Lock, Wind, Sigma } from 'lucide-react';
 
@@ -466,12 +467,13 @@ function ReasonInput({
         </label>
         <CharCountBadge current={count} min={min} />
       </div>
-      <textarea
+      <RootTextField
+        multiline
         id={id}
         rows={2}
         value={value || ''}
         onChange={(e) => onChange(e.target.value)}
-        className={`w-full rounded-xl border bg-white p-3 text-xs sm:text-sm text-slate-900 focus:outline-none ${THEME[theme].focus} ${getCharCountBorderClass(count, min)}`}
+        className={`block w-full rounded-xl border bg-white p-3 text-xs sm:text-sm text-slate-900 focus:outline-none ${THEME[theme].focus} ${getCharCountBorderClass(count, min)}`}
       />
     </div>
   );
@@ -660,9 +662,10 @@ function ExprInput({
       </label>
       <div className="flex items-center gap-1.5">
         <span className="text-sm font-bold text-slate-700 shrink-0">=</span>
-        <input
+        <RootTextField
           id={id}
-          ref={ref}
+          ref={ref as React.Ref<HTMLInputElement | HTMLTextAreaElement>}
+          wrapperClassName="flex-1 min-w-0"
           type="text"
           inputMode="text"
           autoComplete="off"
