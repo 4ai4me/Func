@@ -89,9 +89,14 @@ import { StudentEvaluationModal } from './components/StudentEvaluationModal';
 import { MathSymbolInputBar } from './components/MathSymbolInputBar';
 import { MathText } from './components/MathText';
 import { recordStudentAccessLog } from './utils/auditLogger';
-import { ensureStudentAuth } from './utils/studentAuth';
-import { isRecordOfStudent, studentDraftKey } from './utils/studentDraft';
-import { needsPasswordSetup, useStudentAuthPolicy } from './utils/studentPassword';
+import { ensureStudentAuth } from './utils/studentAccount';
+import { codeLabelOf, groupLabelOf, isRecordOfStudent, studentDraftKey } from './utils/studentDraft';
+import {
+  ACTIVE_STUDENT_KEY_STORAGE,
+  LEGACY_PROFILE_STORAGE_KEY,
+  isV2Registration,
+  v2FullLabel,
+} from './utils/studentIdentity';
 import {
   LessonJsonMap,
   assembleRecord,
@@ -138,8 +143,12 @@ export default function App() {
   const [approvedProfile, setApprovedProfile] =
     useState<FirestoreStudentRegistrationDoc | null>(() => {
       try {
-        const raw = localStorage.getItem('math_detective_approved_profile_v1');
-        if (raw) return JSON.parse(raw);
+        const raw = localStorage.getItem(LEGACY_PROFILE_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          // 예전 방식(실명·학번) 로그인 정보로는 입장하지 않음 (main.tsx에서 이미 지웠지만 한 번 더 확인)
+          if (isV2Registration(parsed)) return parsed;
+        }
       } catch {
         // ignore
       }
@@ -152,8 +161,9 @@ export default function App() {
   const [student, setStudent] = useState<StudentRecord>(() => {
     try {
       // 학생 세션이 남아 있으면 그 학생의 기기 보관본만 불러옴 (다른 학생 답안이 섞이지 않도록)
-      const rawProfile = localStorage.getItem('math_detective_approved_profile_v1');
-      const profile = rawProfile ? (JSON.parse(rawProfile) as FirestoreStudentRegistrationDoc) : null;
+      const rawProfile = localStorage.getItem(LEGACY_PROFILE_STORAGE_KEY);
+      const parsedProfile = rawProfile ? JSON.parse(rawProfile) : null;
+      const profile = isV2Registration(parsedProfile) ? (parsedProfile as FirestoreStudentRegistrationDoc) : null;
       if (profile?.studentKey) {
         const draft = localStorage.getItem(studentDraftKey(STORAGE_KEY_STUDENT, profile.studentKey));
         if (draft) return cleanStudentState(JSON.parse(draft));
@@ -314,8 +324,6 @@ export default function App() {
     }, 4500);
   }, []);
 
-  // 학생 비밀번호 사용 설정 (기본: 사용 안 함)
-  const studentAuthPolicy = useStudentAuthPolicy();
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 저장 함수(saveNow)가 항상 최신 값을 쓰도록 렌더링마다 갱신
   const studentRef = useRef(student);
@@ -490,10 +498,8 @@ export default function App() {
     let cancelled = false;
     serverLessonJsonRef.current = null;
 
-    const groupLabel = `${profile.school} ${profile.grade}학년 ${profile.classNum}반`.slice(0, 25);
-    const codeLabel = `${profile.grade}${String(profile.classNum).padStart(2, '0')}${String(
-      profile.studentNum
-    ).padStart(2, '0')}_${profile.name}`.slice(0, 25);
+    const groupLabel = groupLabelOf(profile);
+    const codeLabel = codeLabelOf(profile);
 
     loadStudentLessons(profile.studentKey)
       .then((snap) => {
@@ -563,22 +569,14 @@ export default function App() {
   // 가입 문서 감시: 다른 기기에서 같은 학생으로 다시 로그인해 이 기기의 연결이 끊긴 경우 처음 화면으로
   useEffect(() => {
     if (sessionMode !== 'student' || !approvedProfile?.studentKey || !firebaseUser) return;
-    const unsub = onSnapshot(doc(db, 'student_registrations', approvedProfile.studentKey), (snap) => {
-      // 활동지는 차시 문서에서 불러오므로, 여기서는 비밀번호 설정 필요 여부만 확인
-      if (!studentAuthPolicy.loaded || !snap.exists()) return;
-      if (needsPasswordSetup(studentAuthPolicy.passwordRequired, snap.data())) {
-        // 비밀번호 사용이 켜졌는데 아직 비밀번호가 없는 학생: 첫 화면에서 비밀번호부터 설정
-        // (학생 키는 남겨 두어 첫 화면이 바로 비밀번호 설정 폼을 보여 줌. 입력 내용은 기기에 보관됨)
-        void saveNow();
-        setSessionMode('gate');
-        showToast('이제부터 비밀번호가 필요합니다. 비밀번호를 설정한 뒤 계속해 주세요.', 'warn');
-      }
+    const unsub = onSnapshot(doc(db, 'student_registrations', approvedProfile.studentKey), () => {
+      // 활동지는 차시 문서에서 불러오므로, 여기서는 연결이 끊겼는지만 확인
     }, (error) => {
       console.error('Student registration listener error:', error);
       if ((error as { code?: string })?.code === 'permission-denied') {
         try {
-          localStorage.removeItem('math_detective_active_student_key_v1');
-          localStorage.removeItem('math_detective_approved_profile_v1');
+          localStorage.removeItem(ACTIVE_STUDENT_KEY_STORAGE);
+          localStorage.removeItem(LEGACY_PROFILE_STORAGE_KEY);
         } catch (storageErr) {
           console.warn('Failed to clear saved student session:', storageErr);
         }
@@ -588,14 +586,7 @@ export default function App() {
       }
     });
     return () => unsub();
-  }, [
-    sessionMode,
-    approvedProfile?.studentKey,
-    firebaseUser,
-    showToast,
-    studentAuthPolicy.loaded,
-    studentAuthPolicy.passwordRequired,
-  ]);
+  }, [sessionMode, approvedProfile?.studentKey, firebaseUser, showToast]);
 
   // Sync teacher state to localStorage
   useEffect(() => {
@@ -1016,12 +1007,7 @@ export default function App() {
 
       // Record access log for save event
       recordStudentAccessLog({
-        studentKey: approvedProfile.studentKey,
-        school: approvedProfile.school,
-        grade: approvedProfile.grade,
-        classNum: approvedProfile.classNum,
-        studentNum: approvedProfile.studentNum,
-        name: approvedProfile.name,
+        profile: approvedProfile,
         eventType: 'save',
         status: 'approved',
         deviceHash: approvedProfile.deviceHash,
@@ -1034,18 +1020,20 @@ export default function App() {
   };
 
   const handleStudentApprovedLogin = useCallback(
-    (regDoc: FirestoreStudentRegistrationDoc, worksheet: StudentRecord) => {
-      const groupLabel = `${regDoc.school} ${regDoc.grade}학년 ${regDoc.classNum}반`.slice(0, 25);
-      const codeLabel = `${regDoc.grade}${String(regDoc.classNum).padStart(2, '0')}${String(
-        regDoc.studentNum
-      ).padStart(2, '0')}_${regDoc.name}`.slice(0, 25);
+    (regDoc: FirestoreStudentRegistrationDoc) => {
+      const groupLabel = groupLabelOf(regDoc);
+      const codeLabel = codeLabelOf(regDoc);
+      // 답안은 로그인 뒤 차시 문서에서 불러옵니다. 여기서는 가입 문서의 첫 활동지를 바탕으로 씀
+      const worksheet = extractFuncWorksheetFromJson(regDoc.worksheetJson, groupLabel, codeLabel);
 
       // 차시 문서 불러오기는 로그인 후 effect에서 수행 (끝나기 전까지 자동 저장하지 않음)
       serverLessonJsonRef.current = null;
       setApprovedProfile(regDoc);
       try {
-        localStorage.setItem('math_detective_approved_profile_v1', JSON.stringify(regDoc));
-        localStorage.setItem('math_detective_active_student_key_v1', regDoc.studentKey);
+        // 기기에는 비밀번호·코드 해시를 남기지 않음 (공용 기기에서 다른 사람이 해시로 로그인하지 못하도록)
+        const { passwordHash: _pw, claimPasswordHash: _claim, resetCodeHash: _code, resetProof: _proof, ...safeProfile } = regDoc;
+        localStorage.setItem(LEGACY_PROFILE_STORAGE_KEY, JSON.stringify(safeProfile));
+        localStorage.setItem(ACTIVE_STUDENT_KEY_STORAGE, regDoc.studentKey);
       } catch {}
 
       setStudent((prev) => {
@@ -1069,12 +1057,7 @@ export default function App() {
 
       // Record access log for approved session entry
       recordStudentAccessLog({
-        studentKey: regDoc.studentKey,
-        school: regDoc.school,
-        grade: regDoc.grade,
-        classNum: regDoc.classNum,
-        studentNum: regDoc.studentNum,
-        name: regDoc.name,
+        profile: regDoc,
         eventType: 'resume',
         status: 'approved',
         deviceHash: regDoc.deviceHash,
@@ -1126,8 +1109,8 @@ export default function App() {
       // ignore
     }
     try {
-      localStorage.removeItem('math_detective_active_student_key_v1');
-      localStorage.removeItem('math_detective_approved_profile_v1');
+      localStorage.removeItem(ACTIVE_STUDENT_KEY_STORAGE);
+      localStorage.removeItem(LEGACY_PROFILE_STORAGE_KEY);
     } catch {}
     setApprovedProfile(null);
     if (leavingStudentKey) {
@@ -1244,9 +1227,7 @@ export default function App() {
                     ) : (
                       <>
                         <UserCheck className="h-3.5 w-3.5 text-emerald-400" />
-                        학생 모드 · {approvedProfile?.school} {approvedProfile?.grade}-
-                        {approvedProfile?.classNum}-{approvedProfile?.studentNum}{' '}
-                        {approvedProfile?.name}
+                        학생 모드 · {approvedProfile ? v2FullLabel(approvedProfile) : ''}
                       </>
                     )}
                   </span>
@@ -1508,15 +1489,9 @@ export default function App() {
                     </div>
                     <div className="mt-1 text-base sm:text-lg font-extrabold text-slate-900">
                       {approvedProfile
-                        ? `${approvedProfile.school} ${approvedProfile.grade}학년 ${approvedProfile.classNum}반 ${approvedProfile.studentNum}번 ${approvedProfile.name}`
+                        ? `${approvedProfile.school} ${v2FullLabel(approvedProfile)}`
                         : `${student.group} ${student.code}`}
                     </div>
-                    {approvedProfile && (
-                      <div className="text-xs text-slate-500 mono mt-1">
-                        생년월일 {approvedProfile.birthDate} · 기기 MAC 식별자{' '}
-                        {formatDeviceHashAsMac(approvedProfile.deviceHash)}
-                      </div>
-                    )}
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap">
@@ -1732,7 +1707,7 @@ export default function App() {
                     우연일까, 필연일까? ({displayLessonTab}차시 탐구 활동지)
                   </div>
                   <div className="text-xs text-slate-600 mt-1">
-                    학생: {approvedProfile ? `${approvedProfile.school} ${approvedProfile.grade}학년 ${approvedProfile.classNum}반 ${approvedProfile.studentNum}번 ${approvedProfile.name}` : `${student.group} ${student.code}`} · 출력일: {new Date().toLocaleDateString('ko-KR')}
+                    학생: {approvedProfile ? `${approvedProfile.school} ${v2FullLabel(approvedProfile)}` : `${student.group} ${student.code}`} · 출력일: {new Date().toLocaleDateString('ko-KR')}
                   </div>
                 </div>
                 {studentRenderGate.reason === 'syncing' ? (
@@ -2068,7 +2043,7 @@ export default function App() {
               <h3 id="confirm-dialog-title" className="text-lg font-extrabold text-slate-900">
                 {confirmDialog.title}
               </h3>
-              <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+              <p className="mt-2 text-sm text-slate-600 leading-relaxed whitespace-pre-line">
                 {confirmDialog.message}
               </p>
               <div className="mt-6 flex justify-end gap-2.5">

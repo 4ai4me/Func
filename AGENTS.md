@@ -36,3 +36,12 @@ git config user.name && git config user.email   # 위 두 값이 나오는지 �
 - 교사 화면의 답안 묶음은 `answerLabels.ts`의 `ANSWER_LESSON_KEYS`(`l4b` = 5차시, `l7b` = 9차시)를 쓰고, 학생 기록은 `answerStorageKey`로 꺼냅니다. 같은 칸을 쓰는 두 차시는 항목·힌트 이름이 겹치지 않게 하고, 서로 상대 차시 항목을 `hidden`에 넣습니다.
 - 차시 잠금은 Func 전용 `app_settings/func_lesson_access`(l1~l8 필수, l9는 2026-11-13 추가된 선택 칸 — 없으면 8차시 값을 따름)만 씁니다. Props와 함께 쓰는 `app_settings/lesson_access`에는 쓰지 않습니다.
 - 반별 차시 잠금(2026-11-09~)은 `app_settings/func_lesson_access_classes`에 둡니다. 학생 화면의 잠금 판단은 반드시 `effectiveLessonAccess`(반 설정 → 없으면 전체 설정)로 하고, 전체 설정 `lessonAccess`를 직접 쓰지 않습니다.
+
+## 학생 가입·로그인 (2026-11-28~ 가상 정보 방식)
+
+- 학생은 실명·학번·생년월일 없이 **랜덤 이름 · 학년(중1~고3) · 새 이름 반 · 비밀번호**로 가입합니다. 실명이나 학번을 받는 칸, 저장 항목, 로그를 다시 만들지 않습니다.
+- 아래 파일은 Func·Props·Prime·Rational **네 저장소에서 똑같아야** 합니다. 한쪽을 고치면 나머지 세 곳에 그대로 복사합니다.
+  - `firestore.rules`, `src/utils/studentIdentity.ts`(+테스트), `src/utils/studentAccount.ts`, `src/utils/legacyCleanup.ts`, `src/utils/passwordCore.ts`(+테스트), `src/utils/authLogic.ts`(+테스트), `src/utils/auditLogger.ts`, `src/utils/studentDraft.ts`(+테스트), `src/components/StudentPortal.tsx`, `src/components/StudentRegistrationPanel.tsx`, `src/components/LegacyRecordsPanel.tsx`, `src/main.tsx`
+  - 사이트마다 다른 부분(제목, 첫 활동지 형식)은 `src/components/AuthGateView.tsx`에서 props로 넘깁니다.
+- 가입 문서 키는 `v2_{이름}`이고 `schema: 2`입니다. 예전 방식 문서(키 `stu_…`)와 이전기록(`legacy_…`)은 학생이 열 수 없어야 합니다 — 보안 규칙의 `isV2Doc` 검사를 지우지 않습니다.
+- 반 키는 `년도|학년|반이름`입니다(`classLessonAccess.ts`의 `makeClassKey`).
