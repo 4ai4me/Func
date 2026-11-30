@@ -38,6 +38,7 @@ import {
   Coffee,
 } from 'lucide-react';
 import { CharCountBadge, getCharCountBorderClass } from './CharCountBadge';
+import { MiniMappingDiagram } from './MiniMappingDiagram';
 import { MathText } from './MathText';
 import { HelpSourcePicker } from './HelpSourcePicker';
 import { REAL_LIFE_QUIZ_ITEMS } from '../utils/lesson1Quiz';
@@ -51,26 +52,19 @@ interface Lesson1ViewProps {
   onRequestConfirm: (title: string, message: string, onConfirm: () => void) => void;
 }
 
-const getTextbookImageSrc = (fileName: string): string => {
-  if (typeof window !== 'undefined' && window.location.hostname.endsWith('github.io')) {
-    return `./public/assets/aistudio/${fileName}`;
-  }
-  return `/assets/aistudio/${fileName}`;
-};
+/** [문제 1] 세 대응 (채점은 mathLogic의 문제 1 판정 — 이 그림과 같은 대응 기준) */
+const L1_PROB1_DIAGRAMS: { label: string; pairs: [string, string][] }[] = [
+  { label: '(1)', pairs: [['1', 'c'], ['2', 'a'], ['4', 'b']] },
+  { label: '(2)', pairs: [['1', 'c'], ['2', 'd'], ['3', 'a'], ['4', 'c']] },
+  { label: '(3)', pairs: [['1', 'c'], ['2', 'a'], ['3', 'b'], ['4', 'b'], ['4', 'd']] },
+];
 
-const handleTextbookImageError = (
-  e: React.SyntheticEvent<HTMLImageElement, Event>,
-  fileName: string
-) => {
-  const img = e.currentTarget;
-  if (!img.dataset.fallbackStep) {
-    img.dataset.fallbackStep = '1';
-    img.src = `./public/assets/aistudio/${fileName}`;
-  } else if (img.dataset.fallbackStep === '1') {
-    img.dataset.fallbackStep = '2';
-    img.src = `./assets/aistudio/${fileName}`;
-  }
-};
+/** 4단계 예시: 정의역이 {0, 1, 2}인 함수 f(x) = 2x − 1의 그래프 (교과서 [보기]와 다른 직접 만든 예) */
+const L1_GRAPH_EXAMPLE_POINTS: [number, number][] = [
+  [0, -1],
+  [1, 1],
+  [2, 3],
+];
 
 const REAL_LIFE_TEMPLATES = [
   {
@@ -1294,13 +1288,10 @@ export const Lesson1View: React.FC<Lesson1ViewProps> = ({
               )}
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
-              <img
-                src={getTextbookImageSrc('image_0c986aed.png')}
-                onError={(e) => handleTextbookImageError(e, 'image_0c986aed.png')}
-                alt="생각 열기: 세계 여러 나라 X와 화폐 단위 Y"
-                className="w-full max-w-2xl mx-auto h-auto rounded-lg"
-              />
+            <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm sm:text-base text-slate-800 leading-relaxed">
+              해외여행을 가려면 그 나라에서 쓰는 돈으로 바꿔야 합니다. 네 나라를 모은 집합을{' '}
+              <MathText text="X" />, 화폐 단위 네 가지를 모은 집합을 <MathText text="Y" />라고 할 때, 각 나라에서 쓰는 화폐 단위를
+              찾아 화살표로 이어 봅시다.
             </div>
 
             <div className="rounded-xl border border-blue-200/80 bg-blue-50/50 p-4 text-xs sm:text-sm text-slate-800 leading-relaxed">
@@ -1543,12 +1534,32 @@ export const Lesson1View: React.FC<Lesson1ViewProps> = ({
               <span className="mono font-semibold">{'{f(x) | x ∈ X}'}</span>를 함수 <span className="mono">f</span>의{' '}
               <strong className="text-emerald-700">치역</strong>이라고 하며, 치역은 공역 <span className="mono">Y</span>의 부분집합입니다.
             </p>
-            <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3 sm:p-4">
-              <img
-                src={getTextbookImageSrc('image_27581b60.png')}
-                onError={(e) => handleTextbookImageError(e, 'image_27581b60.png')}
-                alt="보기: 함수 f: X -> Y의 정의역, 공역, 치역"
-                className="w-full max-w-2xl mx-auto h-auto rounded-lg"
+            <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_240px] items-center">
+              <div className="space-y-2 text-xs sm:text-sm text-slate-800 leading-relaxed">
+                <div className="font-extrabold text-blue-800">예시</div>
+                <p>
+                  그림에서 집합 <MathText text="X" />의 원소 1, 2, 3에서 화살표가 하나씩만 나가므로 이 대응은 함수입니다. 이 함수{' '}
+                  <MathText text="f: X → Y" />에서
+                </p>
+                <ul className="space-y-1 pl-1">
+                  <li>• 정의역: <MathText text="X = {1, 2, 3}" /></li>
+                  <li>• 공역: <MathText text="Y = {p, q, r, s}" /></li>
+                  <li>
+                    • 함숫값: <MathText text="f(1) = q, f(2) = s, f(3) = q" /> 이므로 치역은 <MathText text="{q, s}" />
+                  </li>
+                </ul>
+                <p className="text-slate-600">공역의 원소 중 p, r처럼 화살표를 받지 않는 원소가 있어도 함수가 됩니다.</p>
+              </div>
+              <MiniMappingDiagram
+                domain={['1', '2', '3']}
+                codomain={['p', 'q', 'r', 's']}
+                pairs={[
+                  ['1', 'q'],
+                  ['2', 's'],
+                  ['3', 'q'],
+                ]}
+                functionLabel="f"
+                ariaLabel="예시: X = {1, 2, 3}에서 Y = {p, q, r, s}로의 함수 f. 1→q, 2→s, 3→q"
               />
             </div>
           </div>
@@ -1572,13 +1583,23 @@ export const Lesson1View: React.FC<Lesson1ViewProps> = ({
               )}
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
-              <img
-                src={getTextbookImageSrc('image_e014c6f3.png')}
-                onError={(e) => handleTextbookImageError(e, 'image_e014c6f3.png')}
-                alt="문제 1: 세 가지 대응 (1), (2), (3)"
-                className="w-full max-w-2xl mx-auto h-auto rounded-lg"
-              />
+            <div className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4 space-y-3">
+              <p className="text-sm sm:text-base text-slate-800 leading-relaxed">
+                다음 대응 중 집합 <MathText text="X" />에서 집합 <MathText text="Y" />로의 함수인 것을 찾고, 그 함수의 정의역, 공역, 치역을
+                구하시오. 또, 함수가 아닌 것은 그 이유를 말하시오.
+              </p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {L1_PROB1_DIAGRAMS.map((d) => (
+                  <MiniMappingDiagram
+                    key={d.label}
+                    label={d.label}
+                    domain={['1', '2', '3', '4']}
+                    codomain={['a', 'b', 'c', 'd']}
+                    pairs={d.pairs}
+                    ariaLabel={`문제 1 ${d.label} 대응: ${d.pairs.map(([x, y]) => `${x}→${y}`).join(', ')}`}
+                  />
+                ))}
+              </div>
             </div>
 
             <div className="grid gap-4 md:grid-cols-3">
@@ -1887,14 +1908,19 @@ export const Lesson1View: React.FC<Lesson1ViewProps> = ({
             </p>
           </div>
 
-          {/* 교과서 [보기] & [문제 2] 이미지 */}
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6 space-y-4">
-            <img
-              src={getTextbookImageSrc('image_d9cfc624.png')}
-              onError={(e) => handleTextbookImageError(e, 'image_d9cfc624.png')}
-              alt="보기 및 문제 2: 함수의 정의역과 치역"
-              className="w-full max-w-2xl mx-auto h-auto rounded-lg"
-            />
+          {/* 예시 & [문제 2] (교과서 그림 대신 직접 쓴 예시) */}
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6 space-y-4 text-sm sm:text-base text-slate-800 leading-relaxed">
+            <div className="rounded-xl border border-blue-100 bg-blue-50/40 p-4 space-y-1.5">
+              <div className="text-xs sm:text-sm font-extrabold text-blue-800">예시</div>
+              <p>
+                ① 함수 <MathText text="y = (x − 1)²" />은 모든 실수 <MathText text="x" />에서 값을 계산할 수 있으므로 정의역은{' '}
+                <MathText text="{x | x는 실수}" />이고, 제곱한 값은 0 이상이므로 치역은 <MathText text="{y | y ≥ 0인 실수}" />입니다.
+              </p>
+              <p>
+                ② 함수 <MathText text="y = −2/x" />는 <MathText text="x = 0" />에서 값을 계산할 수 없으므로 정의역은{' '}
+                <MathText text="{x | x ≠ 0인 실수}" />이고, 함숫값은 0이 될 수 없으므로 치역은 <MathText text="{y | y ≠ 0인 실수}" />입니다.
+              </p>
+            </div>
           </div>
 
           {/* 인터랙티브 함숫값 실험기 */}
@@ -2217,15 +2243,6 @@ export const Lesson1View: React.FC<Lesson1ViewProps> = ({
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6">
-            <img
-              src={getTextbookImageSrc('image_b125265d.png')}
-              onError={(e) => handleTextbookImageError(e, 'image_b125265d.png')}
-              alt="탐구+ 문제 3: 정의역이 {-1, 0, 1}인 두 함수 f(x)=|2x|와 g(x)=2x² 비교"
-              className="w-full max-w-2xl mx-auto h-auto rounded-lg"
-            />
-          </div>
-
           <div className="rounded-2xl border border-slate-200/90 bg-slate-50/60 p-5 sm:p-6 space-y-5">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <h3 className="text-base sm:text-lg font-bold text-slate-900">
@@ -2445,14 +2462,43 @@ export const Lesson1View: React.FC<Lesson1ViewProps> = ({
             </p>
           </div>
 
-          {/* 교과서 함수의 그래프 & 문제 4, 5 이미지 */}
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6">
-            <img
-              src={getTextbookImageSrc('image_4e12a268.png')}
-              onError={(e) => handleTextbookImageError(e, 'image_4e12a268.png')}
-              alt="함수의 그래프 개념 및 문제 4, 문제 5"
-              className="w-full max-w-2xl mx-auto h-auto rounded-lg"
-            />
+          {/* 함수의 그래프 개념 & 예시 (교과서 그림 대신 직접 쓴 설명·그림) */}
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6 grid gap-4 sm:grid-cols-[minmax(0,1fr)_220px] items-center text-sm sm:text-base text-slate-800 leading-relaxed">
+            <div className="space-y-2">
+              <p>
+                정의역과 공역이 실수의 부분집합인 함수 <MathText text="y = f(x)" />는 순서쌍 <MathText text="(x, f(x))" />를 좌표평면 위의 점으로
+                찍어서 그래프를 눈으로 볼 수 있습니다. 정의역의 원소가 몇 개뿐이면 그래프도 점 몇 개이고, 정의역이 실수 전체이면 점들이
+                이어져 선이 됩니다.
+              </p>
+              <div className="rounded-xl border border-blue-100 bg-blue-50/40 p-3 text-xs sm:text-sm">
+                <div className="font-extrabold text-blue-800">예시</div>
+                정의역이 <MathText text="{0, 1, 2}" />인 함수 <MathText text="f(x) = 2x − 1" />의 그래프는{' '}
+                <MathText text="{(0, −1), (1, 1), (2, 3)}" />이고, 좌표평면에 나타내면 그림과 같이 점 3개입니다.
+              </div>
+            </div>
+            <svg viewBox="-30 -30 200 200" className="w-full max-w-[220px] mx-auto" role="img" aria-label="정의역이 {0, 1, 2}인 함수 f(x) = 2x − 1의 그래프: 점 (0, −1), (1, 1), (2, 3)">
+              {/* 눈금 한 칸 = 30, 원점 (40, 120) */}
+              {[-1, 0, 1, 2, 3].map((t) => (
+                <line key={`gx${t}`} x1={40 + t * 30} y1={0} x2={40 + t * 30} y2={160} stroke="#e2e8f0" strokeWidth="1" />
+              ))}
+              {[-1, 0, 1, 2, 3].map((t) => (
+                <line key={`gy${t}`} x1={0} y1={120 - t * 30} x2={150} y2={120 - t * 30} stroke="#e2e8f0" strokeWidth="1" />
+              ))}
+              <line x1={-5} y1={120} x2={155} y2={120} stroke="#334155" strokeWidth="1.5" />
+              <line x1={40} y1={165} x2={40} y2={-10} stroke="#334155" strokeWidth="1.5" />
+              <text x={158} y={124} fontSize="13" fontStyle="italic" fill="#334155">x</text>
+              <text x={44} y={-14} fontSize="13" fontStyle="italic" fill="#334155">y</text>
+              <text x={30} y={134} fontSize="11" fill="#475569">O</text>
+              {[1, 2].map((t) => (
+                <text key={`lx${t}`} x={40 + t * 30} y={134} textAnchor="middle" fontSize="11" fill="#475569">{t}</text>
+              ))}
+              {[-1, 1, 2, 3].map((t) => (
+                <text key={`ly${t}`} x={32} y={124 - t * 30} textAnchor="end" fontSize="11" fill="#475569">{t}</text>
+              ))}
+              {L1_GRAPH_EXAMPLE_POINTS.map(([px, py]) => (
+                <circle key={`p${px}`} cx={40 + px * 30} cy={120 - py * 30} r={4.5} fill="#2563eb" />
+              ))}
+            </svg>
           </div>
 
           {/* [문제 4] 인터랙티브 좌표평면 (점 찍기 & 직선 긋기) */}
